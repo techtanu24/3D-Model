@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Discover Bharat — Complete 3D Heritage & Tourism Atlas</title>
+  <style>
+    :root {
+      --bg: #070c15;
+      --panel: rgba(13, 21, 36, 0.90);
+      --gold: #eab308;
+      --gold-dim: rgba(234, 179, 8, 0.28);
+      --cyan: #38bdf8;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: radial-gradient(circle at 50% 45%, #111e36 0%, var(--bg) 82%);
+      color: var(--text);
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      overflow: hidden;
+      height: 100vh;
+      width: 100vw;
+      user-select: none;
+    }
+    canvas { display: block; width: 100vw; height: 100vh; cursor: grab; }
+    canvas:active { cursor: grabbing; }
+
+    /* Top Navigation Bar */
+    header {
+      position: absolute; top: 0; left: 0; right: 0;
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 18px 28px; pointer-events: none; z-index: 10;
+    }
+    .brand { pointer-events: auto; }
+    .brand h1 { font-size: 20px; letter-spacing: 1.8px; color: var(--gold); }
+    .brand p { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+    .controls { display: flex; gap: 10px; align-items: center; pointer-events: auto; }
+    select, .btn {
+      background: var(--panel); border: 1px solid var(--gold-dim);
+      color: var(--text); padding: 9px 15px; border-radius: 999px;
+      font-size: 13px; cursor: pointer; backdrop-filter: blur(12px);
+      outline: none; transition: 0.2s;
+    }
+    select:hover, .btn:hover { border-color: var(--gold); background: rgba(234, 179, 8, 0.14); }
+    option { background: #0d1524; color: #f8fafc; }
+
+    /* Slide-Out Destination Drawer */
+    #drawer {
+      position: absolute; top: 80px; right: 24px; bottom: 24px; width: 365px;
+      background: var(--panel); border: 1px solid var(--gold-dim);
+      border-radius: 16px; padding: 24px; z-index: 20;
+      backdrop-filter: blur(18px); box-shadow: 0 20px 55px rgba(0,0,0,0.7);
+      transform: translateX(420px); transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+      display: flex; flex-direction: column; justify-content: space-between;
+      overflow-y: auto;
+    }
+    #drawer.open { transform: translateX(0); }
+    .drawer-top { display: flex; justify-content: space-between; align-items: start; }
+    .tag { font-size: 11px; letter-spacing: 1.5px; color: var(--gold); text-transform: uppercase; }
+    .title { font-size: 23px; font-weight: 700; margin-top: 4px; }
+    .close-btn { background: none; border: none; color: var(--muted); font-size: 24px; cursor: pointer; }
+    .meta-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+    .badge {
+      padding: 4px 9px; border-radius: 6px; font-size: 11.5px; font-family: monospace;
+      background: rgba(56, 189, 248, 0.12); border: 1px solid rgba(56, 189, 248, 0.3); color: var(--cyan);
+    }
+    .badge.cap {
+      background: rgba(234, 179, 8, 0.12); border-color: var(--gold-dim); color: var(--gold); font-family: inherit;
+    }
+    .sec-label { font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); margin: 18px 0 8px; }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .chip { background: rgba(255,255,255,0.07); padding: 5px 10px; border-radius: 6px; font-size: 12px; }
+    .card {
+      background: rgba(234, 179, 8, 0.07); border: 1px solid var(--gold-dim);
+      padding: 11px 13px; border-radius: 10px; margin-bottom: 8px;
+    }
+    .card h4 { font-size: 13px; color: var(--gold); margin-bottom: 3px; }
+    .card p { font-size: 11.5px; color: var(--muted); line-height: 1.4; }
+    .cta {
+      width: 100%; padding: 12px; border-radius: 10px; border: none;
+      background: var(--gold); color: #070c15; font-weight: 700; font-size: 13px;
+      cursor: pointer; margin-top: 14px;
+    }
+
+    /* Bottom Zoom Status */
+    .footer-bar {
+      position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%);
+      background: var(--panel); border: 1px solid rgba(255,255,255,0.08);
+      padding: 8px 18px; border-radius: 999px; font-size: 12px; color: var(--muted);
+      backdrop-filter: blur(8px); white-space: nowrap; z-index: 10;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="brand">
+      <h1>DISCOVER BHARAT</h1>
+      <p>Complete 3D States, Cities & Heritage Tourism Atlas</p>
+    </div>
+    <div class="controls">
+      <select id="state-select" onchange="if(this.value !== '') selectState(Number(this.value))">
+        <option value="">Jump to State / UT...</option>
+      </select>
+      <button class="btn" onclick="zoomBy(0.4)">+ Zoom</button>
+      <button class="btn" onclick="zoomBy(-0.4)">− Zoom</button>
+      <button class="btn" onclick="resetView()">Reset</button>
+    </div>
+  </header>
+
+  <canvas id="mapCanvas"></canvas>
+
+  <aside id="drawer">
+    <div>
+      <div class="drawer-top">
+        <div>
+          <div class="tag" id="d-region">Region</div>
+          <h2 class="title" id="d-name">State Name</h2>
+        </div>
+        <button class="close-btn" onclick="resetView()">&times;</button>
+      </div>
+      <div class="meta-row">
+        <span class="badge" id="d-coords">00.00° N, 00.00° E</span>
+        <span class="badge cap" id="d-capital">Capital: City</span>
+      </div>
+
+      <div class="sec-label">Major Cities & Hubs</div>
+      <div class="chips" id="d-cities"></div>
+
+      <div class="sec-label">Iconic Heritage Monuments</div>
+      <div id="d-monuments"></div>
+    </div>
+    <button class="cta" onclick="alert('Opening curated heritage itinerary & travel guide...')">Explore State Tourism →</button>
+  </aside>
+
+  <div class="footer-bar" id="zoom-indicator">
+    Scroll to Zoom (Country → All 28 States → Cities & Monuments) • Click any State to Inspect
+  </div>
+
+  <script>
+    const canvas = document.getElementById('mapCanvas');
+    const ctx = canvas.getContext('2d');
+
+    // Complete Interlocking Atlas of India (All 28 States + Major UTs)
+    const STATES = [
+      {
+        name: "Ladakh", region: "Trans-Himalayan Frontier", capital: "Leh",
+        coords: "34.1526° N, 77.5771° E", center: [-0.22, 1.98],
+        poly: [[-0.45, 2.02], [-0.25, 2.22], [0.05, 2.08], [0.12, 1.85], [-0.18, 1.80], [-0.38, 1.88]],
+        cities: [{ name: "Leh", x: -0.22, y: 1.98 }, { name: "Kargil", x: -0.35, y: 1.95 }],
+        monuments: [{ name: "Thiksey Monastery", desc: "12-story Tibetan Buddhist monastery overlooking the Indus Valley.", x: -0.18, y: 2.01 }]
+      },
+      {
+        name: "Jammu & Kashmir", region: "Western Himalayas", capital: "Srinagar / Jammu",
+        coords: "33.7782° N, 76.5762° E", center: [-0.45, 1.78],
+        poly: [[-0.58, 1.82], [-0.45, 2.02], [-0.38, 1.88], [-0.18, 1.80], [-0.26, 1.64], [-0.52, 1.66]],
+        cities: [{ name: "Srinagar", x: -0.44, y: 1.84 }, { name: "Jammu", x: -0.46, y: 1.69 }],
+        monuments: [{ name: "Shalimar Bagh, Srinagar", desc: "Mughal garden terraced along the banks of Dal Lake.", x: -0.41, y: 1.87 }]
+      },
+      {
+        name: "Himachal Pradesh", region: "Northern Himalayas", capital: "Shimla",
+        coords: "31.1048° N, 77.1734° E", center: [-0.26, 1.54],
+        poly: [[-0.40, 1.65], [-0.18, 1.80], [-0.08, 1.56], [-0.22, 1.42], [-0.38, 1.48]],
+        cities: [{ name: "Shimla", x: -0.25, y: 1.48 }, { name: "Manali", x: -0.24, y: 1.62 }, { name: "Dharamshala", x: -0.35, y: 1.58 }],
+        monuments: [{ name: "Hadimba Devi Temple", desc: "Ancient cedar-forest pagoda temple in Manali.", x: -0.22, y: 1.65 }]
+      },
+      {
+        name: "Punjab", region: "Land of Five Rivers", capital: "Chandigarh",
+        coords: "31.1471° N, 75.3412° E", center: [-0.46, 1.48],
+        poly: [[-0.58, 1.54], [-0.40, 1.65], [-0.38, 1.48], [-0.36, 1.36], [-0.56, 1.38]],
+        cities: [{ name: "Amritsar", x: -0.52, y: 1.56 }, { name: "Ludhiana", x: -0.44, y: 1.46 }, { name: "Chandigarh", x: -0.36, y: 1.41 }],
+        monuments: [{ name: "Golden Temple, Amritsar", desc: "Sacred gilded Harmandir Sahib surrounded by the Amrit Sarovar.", x: -0.54, y: 1.59 }]
+      },
+      {
+        name: "Uttarakhand", region: "Devbhoomi Himalayas", capital: "Dehradun",
+        coords: "30.0668° N, 79.0193° E", center: [-0.06, 1.42],
+        poly: [[-0.22, 1.42], [-0.08, 1.56], [0.12, 1.44], [0.04, 1.28], [-0.20, 1.30]],
+        cities: [{ name: "Dehradun", x: -0.16, y: 1.38 }, { name: "Haridwar", x: -0.14, y: 1.33 }, { name: "Nainital", x: -0.02, y: 1.33 }],
+        monuments: [{ name: "Kedarnath Temple", desc: "Ancient stone Himalayan shrine situated at 3,583 meters.", x: -0.06, y: 1.48 }]
+      },
+      {
+        name: "Haryana & Delhi", region: "National Capital & Plains", capital: "Chandigarh / New Delhi",
+        coords: "28.6139° N, 77.2090° E", center: [-0.40, 1.24],
+        poly: [[-0.56, 1.38], [-0.36, 1.36], [-0.22, 1.42], [-0.20, 1.30], [-0.32, 1.12], [-0.52, 1.16]],
+        cities: [{ name: "New Delhi", x: -0.30, y: 1.22 }, { name: "Gurugram", x: -0.33, y: 1.19 }, { name: "Kurukshetra", x: -0.36, y: 1.32 }],
+        monuments: [
+          { name: "Qutub Minar, Delhi", desc: "73-meter 12th-century victory tower and UNESCO monument.", x: -0.28, y: 1.24 },
+          { name: "Red Fort, Delhi", desc: "Iconic red sandstone Mughal citadel in Old Delhi.", x: -0.31, y: 1.26 }
+        ]
+      },
+      {
+        name: "Rajasthan", region: "Royal Desert & Aravalli", capital: "Jaipur",
+        coords: "27.0238° N, 74.2179° E", center: [-0.72, 0.94],
+        poly: [[-0.95, 1.12], [-0.56, 1.38], [-0.52, 1.16], [-0.38, 0.96], [-0.54, 0.62], [-0.88, 0.64], [-1.12, 0.88]],
+        cities: [{ name: "Jaipur", x: -0.54, y: 1.02 }, { name: "Jodhpur", x: -0.84, y: 0.92 }, { name: "Udaipur", x: -0.76, y: 0.70 }, { name: "Jaisalmer", x: -1.02, y: 0.94 }],
+        monuments: [
+          { name: "Hawa Mahal, Jaipur", desc: "Five-story sandstone Palace of Winds with 953 jharokhas.", x: -0.51, y: 1.05 },
+          { name: "Mehrangarh Fort, Jodhpur", desc: "Monumental hilltop fortress rising above the Blue City.", x: -0.86, y: 0.95 }
+        ]
+      },
+      {
+        name: "Uttar Pradesh", region: "Heartland & Gangetic Plains", capital: "Lucknow",
+        coords: "26.8467° N, 80.9462° E", center: [-0.04, 1.04],
+        poly: [[-0.32, 1.12], [-0.20, 1.30], [0.04, 1.28], [0.32, 1.02], [0.24, 0.78], [-0.14, 0.76], [-0.38, 0.96]],
+        cities: [{ name: "Kanpur", x: -0.04, y: 0.98 }, { name: "Lucknow", x: 0.04, y: 1.04 }, { name: "Agra", x: -0.26, y: 1.06 }, { name: "Varanasi", x: 0.22, y: 0.88 }, { name: "Prayagraj", x: 0.10, y: 0.88 }],
+        monuments: [
+          { name: "Taj Mahal, Agra", desc: "17th-century white marble UNESCO World Heritage mausoleum.", x: -0.28, y: 1.10 },
+          { name: "Kashi Vishwanath, Varanasi", desc: "Sacred riverside temple corridor along the River Ganga.", x: 0.24, y: 0.85 },
+          { name: "Bara Imambara, Lucknow", desc: "Grand 18th-century Awadhi architectural monument.", x: 0.06, y: 1.08 }
+        ]
+      },
+      {
+        name: "Bihar", region: "Ancient Magadha & Buddhist Circuit", capital: "Patna",
+        coords: "25.0961° N, 85.3131° E", center: [0.44, 0.94],
+        poly: [[0.32, 1.02], [0.62, 1.02], [0.60, 0.82], [0.24, 0.78]],
+        cities: [{ name: "Patna", x: 0.42, y: 0.92 }, { name: "Gaya", x: 0.38, y: 0.84 }, { name: "Nalanda", x: 0.48, y: 0.88 }],
+        monuments: [
+          { name: "Mahabodhi Temple, Bodh Gaya", desc: "UNESCO site where Gautama Buddha attained enlightenment.", x: 0.37, y: 0.81 },
+          { name: "Nalanda Mahavihara", desc: "Ruins of the ancient 5th-century monastic university.", x: 0.50, y: 0.90 }
+        ]
+      },
+      {
+        name: "Sikkim", region: "Eastern Himalayas", capital: "Gangtok",
+        coords: "27.5330° N, 88.5122° E", center: [0.68, 1.12],
+        poly: [[0.62, 1.18], [0.74, 1.18], [0.74, 1.04], [0.62, 1.04]],
+        cities: [{ name: "Gangtok", x: 0.68, y: 1.10 }],
+        monuments: [{ name: "Rumtek Monastery", desc: "Vibrant Tibetan Buddhist monastery set amidst alpine hills.", x: 0.69, y: 1.14 }]
+      },
+      {
+        name: "Arunachal Pradesh", region: "Land of the Dawn-Lit Mountains", capital: "Itanagar",
+        coords: "28.2180° N, 94.7278° E", center: [1.18, 1.18],
+        poly: [[0.84, 1.14], [1.18, 1.32], [1.54, 1.16], [1.42, 0.98], [1.16, 1.06], [0.86, 1.04]],
+        cities: [{ name: "Itanagar", x: 1.12, y: 1.08 }, { name: "Tawang", x: 0.88, y: 1.12 }],
+        monuments: [{ name: "Tawang Monastery", desc: "Largest monastery in India perched at 10,000 feet.", x: 0.87, y: 1.15 }]
+      },
+      {
+        name: "Assam", region: "Brahmaputra Valley", capital: "Dispur (Guwahati)",
+        coords: "26.2006° N, 92.9376° E", center: [1.06, 0.96],
+        poly: [[0.76, 0.98], [1.16, 1.06], [1.42, 0.98], [1.32, 0.86], [0.80, 0.88]],
+        cities: [{ name: "Guwahati", x: 0.92, y: 0.92 }, { name: "Dibrugarh", x: 1.30, y: 0.98 }, { name: "Tezpur", x: 1.06, y: 0.98 }],
+        monuments: [{ name: "Kaziranga & Kamakhya", desc: "UNESCO one-horned rhino sanctuary & historic Nilachal shrine.", x: 1.14, y: 0.95 }]
+      },
+      {
+        name: "Meghalaya", region: "Abode of Clouds", capital: "Shillong",
+        coords: "25.4670° N, 91.3662° E", center: [0.94, 0.82],
+        poly: [[0.80, 0.88], [1.08, 0.88], [1.06, 0.78], [0.80, 0.78]],
+        cities: [{ name: "Shillong", x: 0.95, y: 0.83 }, { name: "Cherrapunji", x: 0.93, y: 0.80 }],
+        monuments: [{ name: "Living Root Bridges", desc: "Bio-engineered rubber tree bridges in Nongriat & Cherrapunji.", x: 0.92, y: 0.79 }]
+      },
+      {
+        name: "Nagaland & Manipur", region: "Eastern Frontier Hills", capital: "Kohima / Imphal",
+        coords: "25.6751° N, 94.1086° E", center: [1.32, 0.78],
+        poly: [[1.24, 0.88], [1.42, 0.92], [1.38, 0.64], [1.22, 0.66]],
+        cities: [{ name: "Kohima", x: 1.32, y: 0.84 }, { name: "Imphal", x: 1.30, y: 0.70 }],
+        monuments: [{ name: "Kangla Fort & Loktak Lake", desc: "Ancient Meitei royal palace and floating phumdi islands.", x: 1.28, y: 0.68 }]
+      },
+      {
+        name: "Tripura & Mizoram", region: "Southern Northeast Hills", capital: "Agartala / Aizawl",
+        coords: "23.8315° N, 91.2868° E", center: [1.14, 0.60],
+        poly: [[1.04, 0.74], [1.22, 0.66], [1.20, 0.44], [1.04, 0.56]],
+        cities: [{ name: "Agartala", x: 1.07, y: 0.68 }, { name: "Aizawl", x: 1.16, y: 0.58 }],
+        monuments: [{ name: "Ujjayanta Palace, Agartala", desc: "Neoclassical royal palace surrounded by Mughal gardens.", x: 1.06, y: 0.70 }]
+      },
+      {
+        name: "West Bengal", region: "Bengal Delta & Darjeeling Hills", capital: "Kolkata",
+        coords: "22.9868° N, 87.8550° E", center: [0.64, 0.62],
+        poly: [[0.62, 1.04], [0.74, 1.04], [0.76, 0.88], [0.72, 0.42], [0.54, 0.44], [0.60, 0.82]],
+        cities: [{ name: "Kolkata", x: 0.66, y: 0.50 }, { name: "Darjeeling", x: 0.66, y: 1.00 }, { name: "Siliguri", x: 0.68, y: 0.96 }],
+        monuments: [
+          { name: "Victoria Memorial, Kolkata", desc: "Grand white Makrana marble museum and gardens.", x: 0.68, y: 0.48 },
+          { name: "Sundarbans National Park", desc: "Largest mangrove forest and Royal Bengal Tiger reserve.", x: 0.70, y: 0.43 }
+        ]
+      },
+      {
+        name: "Jharkhand", region: "Chota Nagpur Plateau", capital: "Ranchi",
+        coords: "23.6102° N, 85.2799° E", center: [0.42, 0.68],
+        poly: [[0.24, 0.78], [0.60, 0.82], [0.54, 0.54], [0.26, 0.56]],
+        cities: [{ name: "Ranchi", x: 0.40, y: 0.66 }, { name: "Jamshedpur", x: 0.48, y: 0.58 }],
+        monuments: [{ name: "Baidyanath Dham, Deoghar", desc: "Revered Jyotirlinga temple complex in eastern Jharkhand.", x: 0.52, y: 0.76 }]
+      },
+      {
+        name: "Gujarat", region: "Western Coast & Rann of Kutch", capital: "Gandhinagar",
+        coords: "22.2587° N, 71.1924° E", center: [-0.88, 0.44],
+        poly: [[-1.12, 0.64], [-0.88, 0.64], [-0.54, 0.62], [-0.58, 0.24], [-0.78, 0.26], [-1.18, 0.26], [-1.22, 0.48]],
+        cities: [{ name: "Ahmedabad", x: -0.78, y: 0.48 }, { name: "Surat", x: -0.66, y: 0.30 }, { name: "Rajkot", x: -1.00, y: 0.38 }],
+        monuments: [
+          { name: "Rani ki Vav, Patan", desc: "11th-century inverted-temple subterranean stepwell.", x: -0.80, y: 0.54 },
+          { name: "Statue of Unity, Kevadia", desc: "182-meter monument overlooking the Narmada River.", x: -0.64, y: 0.36 }
+        ]
+      },
+      {
+        name: "Madhya Pradesh", region: "Heart of Incredible India", capital: "Bhopal",
+        coords: "22.9734° N, 78.6569° E", center: [-0.22, 0.58],
+        poly: [[-0.54, 0.62], [-0.38, 0.96], [-0.14, 0.76], [0.24, 0.78], [0.16, 0.42], [-0.56, 0.42]],
+        cities: [{ name: "Bhopal", x: -0.32, y: 0.56 }, { name: "Indore", x: -0.46, y: 0.48 }, { name: "Jabalpur", x: 0.02, y: 0.54 }, { name: "Gwalior", x: -0.28, y: 0.86 }],
+        monuments: [
+          { name: "Khajuraho Temples", desc: "Famous medieval temples with intricate Nagara sculptures.", x: -0.04, y: 0.72 },
+          { name: "Sanchi Stupa", desc: "Oldest stone Buddhist sanctuary built by Emperor Ashoka.", x: -0.28, y: 0.60 }
+        ]
+      },
+      {
+        name: "Chhattisgarh", region: "Central Forests & Waterfalls", capital: "Raipur",
+        coords: "21.2787° N, 81.8661° E", center: [0.18, 0.32],
+        poly: [[0.16, 0.56], [0.26, 0.56], [0.28, 0.06], [0.06, 0.08], [0.08, 0.42]],
+        cities: [{ name: "Raipur", x: 0.16, y: 0.36 }, { name: "Jagdalpur", x: 0.16, y: 0.12 }],
+        monuments: [{ name: "Chitrakote Falls", desc: "Horseshoe-shaped waterfall on the Indravati River.", x: 0.14, y: 0.10 }]
+      },
+      {
+        name: "Odisha", region: "Kalinga Temple Coast", capital: "Bhubaneswar",
+        coords: "20.9517° N, 85.0985° E", center: [0.46, 0.28],
+        poly: [[0.26, 0.56], [0.54, 0.54], [0.64, 0.36], [0.34, 0.06], [0.28, 0.06]],
+        cities: [{ name: "Bhubaneswar", x: 0.52, y: 0.32 }, { name: "Puri", x: 0.50, y: 0.24 }, { name: "Cuttack", x: 0.54, y: 0.36 }],
+        monuments: [
+          { name: "Konark Sun Temple", desc: "13th-century stone chariot temple dedicated to Surya.", x: 0.54, y: 0.26 },
+          { name: "Jagannath Temple, Puri", desc: "Iconic 12th-century Char Dham pilgrimage temple.", x: 0.48, y: 0.22 }
+        ]
+      },
+      {
+        name: "Maharashtra", region: "Deccan & Konkan Coast", capital: "Mumbai",
+        coords: "19.7515° N, 75.7139° E", center: [-0.42, 0.14],
+        poly: [[-0.64, 0.26], [-0.56, 0.42], [0.08, 0.42], [0.06, 0.08], [-0.48, -0.14], [-0.66, 0.02]],
+        cities: [{ name: "Mumbai", x: -0.62, y: 0.08 }, { name: "Pune", x: -0.54, y: 0.00 }, { name: "Nagpur", x: -0.04, y: 0.34 }, { name: "Nashik", x: -0.56, y: 0.18 }],
+        monuments: [
+          { name: "Ajanta & Ellora Caves", desc: "Monumental rock-cut Buddhist, Hindu, and Jain cave temples.", x: -0.40, y: 0.24 },
+          { name: "Gateway of India, Mumbai", desc: "Historic basalt waterfront arch on the Arabian Sea.", x: -0.64, y: 0.05 }
+        ]
+      },
+      {
+        name: "Goa", region: "Konkan Emerald Coast", capital: "Panaji",
+        coords: "15.2993° N, 74.1240° E", center: [-0.56, -0.22],
+        poly: [[-0.62, -0.14], [-0.50, -0.14], [-0.50, -0.28], [-0.60, -0.28]],
+        cities: [{ name: "Panaji", x: -0.56, y: -0.20 }, { name: "Vasco da Gama", x: -0.55, y: -0.24 }],
+        monuments: [{ name: "Basilica of Bom Jesus", desc: "16th-century Baroque church in Old Goa.", x: -0.54, y: -0.19 }]
+      },
+      {
+        name: "Telangana", region: "Deccan Plateau", capital: "Hyderabad",
+        coords: "18.1124° N, 79.0193° E", center: [-0.14, -0.14],
+        poly: [[-0.32, 0.04], [0.06, 0.08], [0.04, -0.28], [-0.30, -0.28]],
+        cities: [{ name: "Hyderabad", x: -0.16, y: -0.16 }, { name: "Warangal", x: -0.06, y: -0.10 }],
+        monuments: [
+          { name: "Charminar, Hyderabad", desc: "1591 four-minaret landmark in the heart of Old Hyderabad.", x: -0.18, y: -0.19 },
+          { name: "Ramappa Temple", desc: "13th-century Kakatiya temple built with floating bricks.", x: -0.04, y: -0.08 }
+        ]
+      },
+      {
+        name: "Andhra Pradesh", region: "Eastern Coastal Plains", capital: "Amaravati",
+        coords: "15.9129° N, 79.7400° E", center: [-0.04, -0.46],
+        poly: [[0.06, 0.08], [0.34, 0.06], [0.04, -0.28], [-0.02, -0.74], [-0.22, -0.72], [-0.20, -0.28]],
+        cities: [{ name: "Visakhapatnam", x: 0.24, y: -0.04 }, { name: "Vijayawada", x: 0.00, y: -0.34 }, { name: "Tirupati", x: -0.12, y: -0.68 }],
+        monuments: [{ name: "Tirumala Venkateswara & Lepakshi", desc: "World-renowned hill shrine & Vijayanagara hanging pillar temple.", x: -0.14, y: -0.65 }]
+      },
+      {
+        name: "Karnataka", region: "Western Ghats & Deccan Heritage", capital: "Bengaluru",
+        coords: "15.3173° N, 75.7139° E", center: [-0.38, -0.52],
+        poly: [[-0.50, -0.14], [-0.30, -0.28], [-0.20, -0.28], [-0.22, -0.78], [-0.44, -0.84], [-0.58, -0.28]],
+        cities: [{ name: "Bengaluru", x: -0.26, y: -0.72 }, { name: "Mysuru", x: -0.36, y: -0.78 }, { name: "Mangaluru", x: -0.50, y: -0.66 }],
+        monuments: [
+          { name: "Group of Monuments at Hampi", desc: "Stone chariot and ruins of the Vijayanagara Empire.", x: -0.36, y: -0.42 },
+          { name: "Mysore Palace", desc: "Indo-Saracenic royal palace illuminated by 97,000 bulbs.", x: -0.38, y: -0.80 }
+        ]
+      },
+      {
+        name: "Kerala", region: "Malabar Coast & Backwaters", capital: "Thiruvananthapuram",
+        coords: "10.8505° N, 76.2711° E", center: [-0.38, -1.06],
+        poly: [[-0.44, -0.84], [-0.32, -0.84], [-0.26, -1.34], [-0.36, -1.36], [-0.46, -1.04]],
+        cities: [{ name: "Kochi", x: -0.40, y: -1.04 }, { name: "Thiruvananthapuram", x: -0.32, y: -1.30 }, { name: "Kozhikode", x: -0.44, y: -0.90 }],
+        monuments: [{ name: "Fort Kochi & Padmanabhaswamy", desc: "Historic Chinese fishing nets & ancient Dravidian shrine.", x: -0.38, y: -1.08 }]
+      },
+      {
+        name: "Tamil Nadu", region: "Coromandel Coast & Dravidian Temples", capital: "Chennai",
+        coords: "11.1271° N, 78.6569° E", center: [-0.14, -1.04],
+        poly: [[-0.32, -0.84], [-0.02, -0.74], [-0.04, -1.12], [-0.22, -1.42], [-0.26, -1.34]],
+        cities: [{ name: "Chennai", x: -0.04, y: -0.78 }, { name: "Madurai", x: -0.18, y: -1.20 }, { name: "Coimbatore", x: -0.28, y: -0.98 }],
+        monuments: [
+          { name: "Meenakshi Amman Temple", desc: "Historic temple complex famed for its towering sculpted gopurams.", x: -0.16, y: -1.22 },
+          { name: "Shore Temple, Mahabalipuram", desc: "8th-century granite coastal temple on the Bay of Bengal.", x: -0.04, y: -0.84 }
+        ]
+      },
+      {
+        name: "Andaman & Nicobar", region: "Bay of Bengal Archipelago", capital: "Sri Vijaya Puram",
+        coords: "11.7401° N, 92.6586° E", center: [0.96, -0.88],
+        poly: [[0.92, -0.62], [1.00, -0.62], [1.02, -1.16], [0.94, -1.16]],
+        cities: [{ name: "Sri Vijaya Puram", x: 0.96, y: -0.86 }],
+        monuments: [{ name: "Cellular Jail & Radhanagar", desc: "Historic national memorial and pristine tropical island beaches.", x: 0.97, y: -0.90 }]
+      }
+    ];
+
+    // Populate "Jump to State" dropdown
+    const selectEl = document.getElementById('state-select');
+    STATES.forEach((st, idx) => {
+      const opt = document.createElement('option');
+      opt.value = idx;
+      opt.textContent = st.name;
+      selectEl.appendChild(opt);
+    });
+
+    let zoom = 0.85, targetZoom = 0.85;
+    let yaw = 0.0, targetYaw = 0.0;
+    let pitch = 0.20, targetPitch = 0.20;
+    let panX = 0, targetPanX = 0, panY = 60, targetPanY = 60;
+    let selectedIdx = null, hoveredIdx = null;
+    let screenPolys = [];
+
+    function project(x, y, z) {
+      const cy = Math.cos(yaw), sy = Math.sin(yaw);
+      const cp = Math.cos(pitch), sp = Math.sin(pitch);
+      const x1 = x * cy + z * sy;
+      const z1 = -x * sy + z * cy;
+      const y2 = y * cp - z1 * sp;
+      const z2 = y * sp + z1 * cp;
+      const scale = (zoom * Math.min(canvas.width, canvas.height) * 0.24) / (1 - z2 * 0.16);
+      return {
+        x: canvas.width / 2 + panX + x1 * scale,
+        y: canvas.height / 2 + panY - y2 * scale
+      };
+    }
+
+    function selectState(idx) {
+      selectedIdx = idx;
+      selectEl.value = idx;
+      const st = STATES[idx];
+      document.getElementById('d-region').innerText = st.region;
+      document.getElementById('d-name').innerText = st.name;
+      document.getElementById('d-coords').innerText = st.coords;
+      document.getElementById('d-capital').innerText = `Capital: ${st.capital}`;
+      document.getElementById('d-cities').innerHTML = st.cities.map(c => `<span class="chip">${c.name}</span>`).join('');
+      document.getElementById('d-monuments').innerHTML = st.monuments.map(m =>
+        `<div class="card"><h4>✦ ${m.name}</h4><p>${m.desc}</p></div>`
+      ).join('');
+      document.getElementById('drawer').classList.add('open');
+
+      targetZoom = 2.35;
+      targetYaw = 0;
+      targetPitch = 0.12;
+      const baseScale = Math.min(canvas.width, canvas.height) * 0.24 * 2.35;
+      targetPanX = -st.center[0] * baseScale - 120;
+      targetPanY = st.center[1] * baseScale;
+    }
+
+    function resetView() {
+      selectedIdx = null;
+      selectEl.value = "";
+      document.getElementById('drawer').classList.remove('open');
+      targetZoom = 0.85;
+      targetYaw = 0.0;
+      targetPitch = 0.20;
+      targetPanX = 0;
+      targetPanY = 60;
+    }
+
+    function zoomBy(delta) {
+      targetZoom = Math.max(0.75, Math.min(3.2, targetZoom + delta));
+    }
+
+    // Mouse Controls
+    let dragging = false, startX = 0, startY = 0, moved = false;
+    canvas.addEventListener('mousedown', e => { dragging = true; moved = false; startX = e.clientX; startY = e.clientY; });
+    window.addEventListener('mousemove', e => {
+      if (dragging) {
+        if (Math.hypot(e.clientX - startX, e.clientY - startY) > 4) moved = true;
+        targetYaw += (e.clientX - startX) * 0.005;
+        targetPitch = Math.max(-0.45, Math.min(0.65, targetPitch + (e.clientY - startY) * 0.005));
+        startX = e.clientX; startY = e.clientY;
+      } else {
+        hoveredIdx = null;
+        screenPolys.forEach((poly, idx) => {
+          if (pointInPoly(e.clientX, e.clientY, poly)) hoveredIdx = idx;
+        });
+        canvas.style.cursor = hoveredIdx !== null ? 'pointer' : 'grab';
+      }
+    });
+    window.addEventListener('mouseup', () => {
+      if (dragging && !moved && hoveredIdx !== null) selectState(hoveredIdx);
+      dragging = false;
+    });
+    canvas.addEventListener('wheel', e => {
+      e.preventDefault();
+      zoomBy(-e.deltaY * 0.0012);
+    }, { passive: false });
+
+    function pointInPoly(px, py, poly) {
+      let inside = false;
+      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+        const xi = poly[i].x, yi = poly[i].y, xj = poly[j].x, yj = poly[j].y;
+        if (((yi > py) !== (yj > py)) && (px < (xj - xi) * (py - yi) / (yj - yi) + xi)) inside = !inside;
+      }
+      return inside;
+    }
+
+    function render() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+
+      zoom += (targetZoom - zoom) * 0.12;
+      yaw += (targetYaw - yaw) * 0.12;
+      pitch += (targetPitch - pitch) * 0.12;
+      panX += (targetPanX - panX) * 0.12;
+      panY += (targetPanY - panY) * 0.12;
+
+      const levelText = zoom < 1.25 ? "Level 1: Country Overview (28 States & UTs)" : (zoom < 1.95 ? "Level 2: State Borders & Names" : "Level 3: Cities & Heritage Monuments");
+      document.getElementById('zoom-indicator').innerText = `Zoom ${zoom.toFixed(1)}x (${levelText}) • Scroll to Zoom • Drag to Tilt • Click State`;
+
+      screenPolys = [];
+
+      // Draw 3D Extruded States
+      STATES.forEach((st, idx) => {
+        const isSel = idx === selectedIdx;
+        const isHov = idx === hoveredIdx;
+        const lift = isSel ? 0.10 : (isHov ? 0.04 : 0.0);
+
+        const topPts = st.poly.map(([x, y]) => project(x, y, 0.06 + lift));
+        const botPts = st.poly.map(([x, y]) => project(x, y, -0.04));
+        screenPolys.push(topPts);
+
+        // 3D Depth Pillars
+        ctx.strokeStyle = isSel ? 'rgba(56, 189, 248, 0.5)' : 'rgba(234, 179, 8, 0.20)';
+        ctx.lineWidth = 1;
+        topPts.forEach((tp, i) => {
+          ctx.beginPath();
+          ctx.moveTo(tp.x, tp.y);
+          ctx.lineTo(botPts[i].x, botPts[i].y);
+          ctx.stroke();
+        });
+
+        // Polygon Fill & Glowing Border
+        ctx.beginPath();
+        topPts.forEach((p, i) => i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y));
+        ctx.closePath();
+
+        ctx.fillStyle = isSel ? 'rgba(56, 189, 248, 0.26)' : (isHov ? 'rgba(234, 179, 8, 0.18)' : 'rgba(17, 30, 54, 0.80)');
+        ctx.fill();
+
+        ctx.shadowColor = isSel ? '#38bdf8' : '#eab308';
+        ctx.shadowBlur = isSel || isHov ? 16 : 5;
+        ctx.strokeStyle = isSel ? '#38bdf8' : (isHov ? '#fde047' : '#eab308');
+        ctx.lineWidth = isSel || isHov ? 2.2 : 1.2;
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+
+        // Level 2+: State Label (Decluttered until zoomed or hovered/selected)
+        if (zoom >= 1.25 || isSel || isHov) {
+          const cPt = project(st.center[0], st.center[1], 0.08 + lift);
+          ctx.fillStyle = isSel ? '#38bdf8' : '#f8fafc';
+          ctx.font = isSel ? 'bold 12px Segoe UI' : '600 10px Segoe UI';
+          ctx.textAlign = 'center';
+          ctx.fillText(st.name.toUpperCase(), cPt.x, cPt.y);
+        }
+
+        // Level 3+: Cities & Heritage Monuments
+        if (zoom >= 1.95 || isSel) {
+          st.cities.forEach(city => {
+            const p = project(city.x, city.y, 0.09 + lift);
+            ctx.fillStyle = '#e2e8f0';
+            ctx.beginPath(); ctx.arc(p.x, p.y, 3.2, 0, Math.PI * 2); ctx.fill();
+            ctx.font = '10.5px Segoe UI';
+            ctx.textAlign = 'left';
+            ctx.fillText(city.name, p.x + 6, p.y + 4);
+          });
+
+          st.monuments.forEach(mon => {
+            const p = project(mon.x, mon.y, 0.11 + lift);
+            ctx.fillStyle = '#eab308';
+            ctx.beginPath();
+            ctx.moveTo(p.x, p.y - 5.5); ctx.lineTo(p.x + 5.5, p.y);
+            ctx.lineTo(p.x, p.y + 5.5); ctx.lineTo(p.x - 5.5, p.y);
+            ctx.closePath(); ctx.fill();
+
+            ctx.fillStyle = '#fde047';
+            ctx.font = 'bold 10px Segoe UI';
+            ctx.textAlign = 'left';
+            ctx.fillText('✦ ' + mon.name.split(',')[0], p.x + 8, p.y + 4);
+          });
+        }
+      });
+
+      requestAnimationFrame(render);
+    }
+
+    render();
+  </script>
+</body>
+</html>
